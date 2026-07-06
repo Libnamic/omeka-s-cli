@@ -195,10 +195,10 @@ function get_theme_list_from_api(){
     return json_decode(file_get_contents($THEME_LIST_API_URL), true);
 }
 
-function print_error($message, $die = true){
+function print_error($message, $die = true, $error_code=1){
     fwrite(STDERR, $message."\n");
     if($die){
-        exit(1);
+        exit($error_code);
     }
 }
 
@@ -270,9 +270,105 @@ function human_filesize($bytes, $decimals = 2) {
     $sz = 'BKMGTP';
     $factor = floor((strlen($bytes) - 1) / 3);
     return sprintf("%.{$decimals}f", $bytes / pow(1024, $factor)) . @$sz[$factor]. 'B';
-  }
-  
+}
+
 function get_omeka_latest_version(){
     $OMEKA_VERSION_API_URL = 'https://api.omeka.org/latest-version-s';
     return file_get_contents($OMEKA_VERSION_API_URL);
+}
+function report_arg_parse_error($ok,$msg){
+    if(!$ok){
+        print_error($msg);
+    }
+}
+
+
+function create_argParser(){
+    return [
+        'allowedShortOptions' => '',
+        'allowedLongOptions' => [],
+        'setShortOptions' => '',
+        'setLongOptions' => [],
+        'arguments' => [],
+    ];
+}
+function add_parser_option(&$argParser,$option,$longOption=null){
+    
+    report_arg_parse_error(gettype($option)=="string","\"".$option."\"option must be a string");
+    report_arg_parse_error(strlen($option)==1,"option must be of length 1");
+    if(!str_contains($argParser["allowedShortOptions"], $option)){
+        $argParser["allowedShortOptions"].=$option;
+    }
+
+    if($longOption===null){
+        if($option=="f"){
+            $longOption="force";
+        }elseif($option=="j"){
+            $longOption="json";
+        }
+    }
+    if($longOption){
+        report_arg_parse_error(gettype($longOption)=="string","\"".$longOption."\" long option must be a string");
+        $argParser["allowedLongOptions"][$longOption]=$option;
+    }
+}
+function parse_args(&$argParser,&$argc,&$argv){
+    
+    $cleanArgv=[];
+    for ($i=0; $i<$argc;$i++){
+        
+        $arg=$argv[$i];
+        if($arg!=="" && $arg[0]=="-" && strlen($arg)>1){
+            
+            if($arg=="--"){
+                for($j=$i+1;$j<$argc;$j++){
+                    $cleanArgv[]=$argv[$j];
+                }
+                break;
+            }
+
+            if($arg[1]=="-"){
+                $option=substr($arg,2);
+                report_arg_parse_error(!str_contains($option,"="),"\"".$arg."\" option values are not supported");
+                report_arg_parse_error(isset($argParser["allowedLongOptions"][$option]),
+                    "\"".$arg."\" not in allowed options");
+                $shortOption=$argParser["allowedLongOptions"][$option];
+                if(!str_contains($argParser["setShortOptions"],$shortOption)){
+                    $argParser["setShortOptions"].=$shortOption;
+                }
+                $argParser["setLongOptions"][$option]=true;
+            }
+            else{
+                for($j=1;$j<strlen($arg);$j++){
+                    report_arg_parse_error(str_contains($argParser["allowedShortOptions"],$arg[$j]),
+                        "\"".$arg[$j]."\" not in allowed options \"".$argParser["allowedShortOptions"]."\"");
+                    if(!str_contains($argParser["setShortOptions"],$arg[$j])){
+                        $argParser['setShortOptions'].=$arg[$j];
+                    }
+                }
+            }
+        }
+        else{
+            $cleanArgv[]=$arg;
+        }
+    }
+    $argv=array_values($cleanArgv);
+    $argc=count($argv);
+    $argParser["arguments"]=$argv;
+}
+function option_is_set($argParser,$option){
+    
+    report_arg_parse_error(gettype($option)=='string',"\"".$option."\" option must be a string");
+    
+    $result=false;
+    if(strlen($option)>1){
+        
+        $result=isset($argParser["setLongOptions"][$option]);
+    }
+    else{
+        
+        $result=str_contains($argParser["setShortOptions"],$option);
+    }
+    
+    return $result;
 }

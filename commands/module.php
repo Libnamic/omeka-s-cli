@@ -89,7 +89,7 @@ function module_update($module){
         throw new Exception("Could not perform database update for the module: \n" . $e->getMessage());
     }
 }
-function module_delete($module){
+function module_delete($module,$force){
     global $application;
     $services = $application->getServiceManager();
     $moduleManager = $services->get('Omeka\ModuleManager');
@@ -108,6 +108,9 @@ function module_delete($module){
             }
 
         }
+        else{
+            system("rm -rf ".escapeshellarg($path));
+        }
     } catch (Exception $e) {
         print_error("Could not delete module: \n" . $e->getMessage());
     }
@@ -116,8 +119,20 @@ function module_delete($module){
 $subcommands = [
     "list" => function(){
         global $application;
-        $mode = 'human';
+        global $argv;
+        global $argc;
         $format = 'table';
+        $mode = 'human';
+        
+        $argParser=create_argParser();
+        add_parser_option($argParser,"j");
+        parse_args($argParser,$argc,$argv);
+        
+        if(option_is_set($argParser,"j")){
+            $mode='raw';
+            $format='json';
+        }
+        
         $services = $application->getServiceManager();
         $omekaModules = $services->get('Omeka\ModuleManager');
         $modules = $omekaModules->getModules();
@@ -154,15 +169,19 @@ $subcommands = [
     },
     "download" => function(){
         global $argv;
-        $module = $argv[3];
+        global $argc;
+        $argParser=create_argParser();
+        add_parser_option($argParser,"f");
+        parse_args($argParser,$argc,$argv);
 
-        $short_options = "f";
-        $long_options = ["force"];
-        $options = getopt($short_options, $long_options);
+        $module = $argv[3] ?? null;
+        $die=true;
+        $no_error_code=0;
         
-
-        $force = (isset($options["f"]) || isset($options["force"]));
-        $force = true;
+        $force=false;
+        if(option_is_set($argParser,"f")){
+            $force=true;
+        }
         $version_to_download = '';
 
         if(empty($module)){
@@ -186,7 +205,8 @@ $subcommands = [
                 print_error(output($module_list, 'table', true));
             }else{
                 if(module_is_installed($module) && !$force){
-                    print_error('The module seems to be already downloaded. Use the flag --force in order to download it anyway.');
+                    print_error('The module seems to be already downloaded. Use the flag -f or --force in order to download it anyway.',
+                        $die,$no_error_code);
                 }
                 if(empty($version_to_download))
                     $version_to_download = $api_modules[$module]['latest_version'];
@@ -205,10 +225,12 @@ $subcommands = [
         $module = get_local_module($module_name);
 
         elevate_privileges();
-        
+        $die=true;
+        $no_error_code=0;
         if(!$module){
             echo("Module not found. Trying to download it...");
             $download_url = $api_modules[$module]['versions'][$api_modules[$module]['latest_version']]['download_url'];
+
             if($download_url){
                 download_unzip($download_url, OMEKA_PATH.'/modules/');
             }else{
@@ -216,7 +238,7 @@ $subcommands = [
             }
         }
         elseif(($module->getState()=='active')||($module->getState()=='not_active')){
-            print_error('The module seems to be already installed');
+            print_error('The module seems to be already installed',$die,$no_error_code);
         }
         elseif($module->getState()!='not_installed'){
             print_error('The module cannot be installed because its status is: '.$module->getState());
@@ -262,13 +284,19 @@ $subcommands = [
     },
     "delete" => function(){
         global $argv;
-
-        $force = false;
+        global $argc;
+        $argParser=create_argParser();
+        add_parser_option($argParser,"f");
+        parse_args($argParser,$argc,$argv);
+        
+        $force=false;
+        if(option_is_set($argParser,"f")){
+            $force=true;
+        }
 
         $module_name = $argv[3];
         $module = get_local_module($module_name);
         
-
         elevate_privileges();
         
         if(!$module){
@@ -282,9 +310,13 @@ $subcommands = [
                         module_uninstall($module);
                     }
                 }
+                else{
+                    
+                    module_uninstall($module);
+                }
             }
             // Delete
-            module_delete($module);
+            module_delete($module,$force);
         }
     },
     "update" => function(){
@@ -345,7 +377,7 @@ $subcommands = [
                     // $module->setIni($module2->getIni());
                     try {
                         if($module2->getState()=='invalid_omeka_version'){
-                            print_error("The latest version ({$module2->getIni()['version']}) of the module is not compatible with the current version of Omeka S. Supported version contraint is: {$module2->getIni()['omeka_version_constraint']}", false);
+                            print_error("The latest version ({$module2->getIni()['version']}) of the module is not compatible with the current version of Omeka S. Supported version constraint is: {$module2->getIni()['omeka_version_constraint']}", false);
                         }elseif($module2->getState()=='needs_upgrade'){
                             module_update($module2);
                             echo("Module {$module->getId()} upgraded.\n");
@@ -361,7 +393,8 @@ $subcommands = [
         global $argv;
         $module_name = $argv[3];
         $module = get_local_module($module_name);
-
+        $die=true;
+        $no_error_code=0;
         elevate_privileges();
         
         if(!$module){
@@ -376,7 +409,7 @@ $subcommands = [
             module_install($module);
         }
         elseif(($module->getState()=='active')){
-            print_error('The module seems to be already active');
+            print_error('The module seems to be already active',$die,$no_error_code);
         }
         elseif(($module->getState()!='not_installed')&&($module->getState()!='not_active')){
             print_error('The module cannot be installed because its status is: '.$module->getState());
@@ -391,12 +424,13 @@ $subcommands = [
         $module = get_local_module($module_name);
 
         elevate_privileges();
-        
+        $die=true;
+        $no_error_code=0;
         if(!$module){
-            print_error("Module not found");
+            print_error("Module not found",$die,$no_error_code);
         }
         elseif($module->getState()!='active'){
-            print_error('The module does not seem to be active');
+            print_error('The module does not seem to be active',$die,$no_error_code);
         }else{
             // Disable the module
             module_disable($module);
@@ -405,7 +439,16 @@ $subcommands = [
     "status" => function(){
         global $application;
         global $argv;
+        global $argc;
         $format = 'table';
+        
+        $argParser=create_argParser();
+        add_parser_option($argParser,"j");
+        parse_args($argParser,$argc,$argv);
+        
+        if(option_is_set($argParser,"j")){
+            $format='json';
+        }
         $services = $application->getServiceManager();
         $omekaModules = $services->get('Omeka\ModuleManager');
         $modules = $omekaModules->getModules();
@@ -413,19 +456,19 @@ $subcommands = [
         if(key_exists($argv[3], $modules)){
             $module = $modules[$argv[3]];
             $api_modules = get_module_list_from_api();
+            $api_module = $api_modules[$module->getId()] ?? null;
             
             output([[
                 'id' => $module->getId(),
                 'name' => $module->getName(),
                 'state' => $module->getState(),
                 'version' => ($module->getDb()['version']==$module->getIni()['version']||!$module->getDb()['version'])?$module->getIni()['version']:($module->getIni()['version'].' ('.$module->getDb()['version'].' in database)')??'',
-                'upgrade_available' => ($module->getIni()?($module->getIni()['version']!=$api_modules[$key]['latest_version']?$api_modules[$key]['latest_version']:'up to date'):'')??'',
+                'upgrade_available' => ($module->getIni()&&$api_module?($module->getIni()['version']!=$api_module['latest_version']?$api_module['latest_version']:'up to date'):'')??'',
                 'moduleFilePath' => $module->getModuleFilePath(),
                 'isConfigurable' => $module->isConfigurable(),
             ]], $format);
         }else{
-            echo("Module {$argv[3]} not found\n");
-            exit(1);
+            print_error("Module {$argv[3]} not found\n");
         }
         
     },
