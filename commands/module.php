@@ -266,9 +266,23 @@ $subcommands = [
     },
     "update-db" => function(){
         global $argv;
-        $module_name = $argv[3];
-        $module = get_local_module($module_name);
+        if(count($argv)<4){
+            print_error("No module specified");
+        }
 
+        $module_name = $argv[3];
+        if($module_name=='--all'){
+            $modules = get_local_modules();
+            elevate_privileges();
+            foreach ($modules as $module) {
+                if($module->getState()=='needs_upgrade'){
+                    module_update($module);
+                }
+            }
+            return;
+        }
+
+        $module = get_local_module($module_name);
         elevate_privileges();
         
         if(!$module){
