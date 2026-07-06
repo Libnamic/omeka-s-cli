@@ -30,8 +30,7 @@ $subcommands = [
         echo("Current version: $currentVersion\n");
         echo("Latest version: $latestVersion\n");
 
-        if(($latestVersion==$currentVersion)){
-            
+        if(($latestVersion==$currentVersion)&&(!$force)){
             print_error("Omeka S core seems up to date",true,0);
         }
 

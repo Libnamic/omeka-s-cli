@@ -169,14 +169,14 @@ $subcommands = [
     },
     "download" => function(){
         global $argv;
-        $module = $argv[3];
-
-        $die=true;
-        $no_error_code=0;
         global $argc;
         $argParser=create_argParser();
         add_parser_option($argParser,"f");
         parse_args($argParser,$argc,$argv);
+
+        $module = $argv[3] ?? null;
+        $die=true;
+        $no_error_code=0;
         
         $force=false;
         if(option_is_set($argParser,"f")){
@@ -205,7 +205,7 @@ $subcommands = [
                 print_error(output($module_list, 'table', true));
             }else{
                 if(module_is_installed($module) && !$force){
-                    print_error('The module seems to be already downloaded. Use the flag -f in order to download it anyway.',
+                    print_error('The module seems to be already downloaded. Use the flag -f or --force in order to download it anyway.',
                         $die,$no_error_code);
                 }
                 if(empty($version_to_download))
@@ -225,7 +225,6 @@ $subcommands = [
         $module = get_local_module($module_name);
 
         elevate_privileges();
-        echo $api_modules;
         $die=true;
         $no_error_code=0;
         if(!$module){
@@ -457,13 +456,14 @@ $subcommands = [
         if(key_exists($argv[3], $modules)){
             $module = $modules[$argv[3]];
             $api_modules = get_module_list_from_api();
+            $api_module = $api_modules[$module->getId()] ?? null;
             
             output([[
                 'id' => $module->getId(),
                 'name' => $module->getName(),
                 'state' => $module->getState(),
                 'version' => ($module->getDb()['version']==$module->getIni()['version']||!$module->getDb()['version'])?$module->getIni()['version']:($module->getIni()['version'].' ('.$module->getDb()['version'].' in database)')??'',
-                'upgrade_available' => ($module->getIni()?($module->getIni()['version']!=$api_modules[$key]['latest_version']?$api_modules[$key]['latest_version']:'up to date'):'')??'',
+                'upgrade_available' => ($module->getIni()&&$api_module?($module->getIni()['version']!=$api_module['latest_version']?$api_module['latest_version']:'up to date'):'')??'',
                 'moduleFilePath' => $module->getModuleFilePath(),
                 'isConfigurable' => $module->isConfigurable(),
             ]], $format);

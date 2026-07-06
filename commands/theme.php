@@ -146,11 +146,12 @@ $subcommands = [
     "download" => function(){
         global $argv;
         global $argc;
-        $theme = $argv[3];
         
         $argParser=create_argParser();
         add_parser_option($argParser,"f");
         parse_args($argParser,$argc,$argv);
+
+        $theme = $argv[3] ?? null;
         
         $force = false;
         if(option_is_set($argParser,"f")){
@@ -181,7 +182,7 @@ $subcommands = [
                 print_error(output($theme_list, 'table', true));
             }else{
                 if(theme_is_installed($theme) && !$force){
-                    print_error('The theme seems to be already downloaded. Use the flag -f in order to download it anyway.');
+                    print_error('The theme seems to be already downloaded. Use the flag -f or --force in order to download it anyway.');
                 }
                 if(empty($version_to_download))
                     $version_to_download = $api_themes[$theme]['latest_version'];
@@ -257,6 +258,7 @@ $subcommands = [
         
         if(option_is_set($argParser,"j")){
             $mode='raw';
+            $format='json';
         }
         $services = $application->getServiceManager();
         $omekaThemes = $services->get('Omeka\Site\ThemeManager');
@@ -264,20 +266,20 @@ $subcommands = [
 
         if(key_exists($argv[3], $themes)){
             $theme = $themes[$argv[3]];
+            $theme = [
+                'id' => $theme->getId(),
+                'name' => $theme->getName(),
+                'state' => $theme->getState(),
+                'version' => $theme->getIni()['version'],
+                'author' => $theme->getIni()['author'],
+                'path' => $theme->getPath(),
+                'Libnamic child theme' => $theme->getIni()['child_theme']??false,
+                'isConfigurable' => $theme->isConfigurable(),
+                'isConfigurableResourcePageBlocks' => $theme->isConfigurableResourcePageBlocks(),
+            ];
             if($mode == 'raw'){
-                output($themes_array, 'json');
+                output($theme, $format);
             }else{
-                $theme = [
-                    'id' => $theme->getId(),
-                    'name' => $theme->getName(),
-                    'state' => $theme->getState(),
-                    'version' => $theme->getIni()['version'],
-                    'author' => $theme->getIni()['author'],
-                    'path' => $theme->getPath(),
-                    'Libnamic child theme' => $theme->getIni()['child_theme']??false,
-                    'isConfigurable' => $theme->isConfigurable(),
-                    'isConfigurableResourcePageBlocks' => $theme->isConfigurableResourcePageBlocks(),
-                ];
                 if($format=='table'){
                     $theme = [$theme];
                 }
